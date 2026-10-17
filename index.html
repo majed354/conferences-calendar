@@ -106,6 +106,25 @@
       dt ? dt.toLocaleDateString('ar', { day:'2-digit', month:'short', year:'numeric' }) : '-';
     const dayDiff = (a,b) => Math.floor((a - b) / (1000*60*60*24));
 
+    const submissionLabels = {
+      open: 'تقديم البحوث مفتوح',
+      closed: 'تقديم البحوث مغلق',
+      unknown: 'التقديم غير مؤكد'
+    };
+    function getSubmissionStatus(conf, now=new Date()) {
+      const declared = conf.submissionStatus;
+      if (declared === 'closed' || declared === 'unknown') return declared;
+      if (declared && declared !== 'open') return 'unknown';
+      const endOfDay = date => {
+        const end = new Date(date);
+        end.setHours(23, 59, 59, 999);
+        return end;
+      };
+      if (conf._start && endOfDay(conf._start) < now) return 'closed';
+      if (!conf._deadline) return 'unknown';
+      return endOfDay(conf._deadline) >= now ? 'open' : 'closed';
+    }
+
     /* ===== أيقونات lucide عبر data-lucide ===== */
     function Icon({ name, className="", size=20 }) {
       return <i data-lucide={name} className={className} data-size={size}></i>;
@@ -176,7 +195,8 @@
                   <InfoRow icon="calendar" label="من" value={conf.startDate} />
                   <InfoRow icon="calendar" label="إلى" value={conf.endDate || conf.startDate} />
                   <InfoRow icon="clock" label="آخر موعد للتقديم" value={conf.deadline || '-'} />
-                  <InfoRow icon="tag" label="النمط" value={conf.type || '-'} />
+                  <InfoRow icon="file-text" label="حالة تقديم البحوث" value={submissionLabels[getSubmissionStatus(conf)]} />
+                  <InfoRow icon="tag" label="النمط" value={conf.type === '-' ? 'غير معلن' : conf.type || '-'} />
                 </div>
                 {conf.url && (
                   <a className="inline-flex items-center gap-3 px-6 py-4 rounded-2xl bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 text-white font-black shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all relative overflow-hidden group"
@@ -378,11 +398,7 @@ useEffect(() => {
       // المؤتمرات المتاحة للتقديم داخل الفلتر الحالي
       const availableCount = useMemo(() => {
         const now = new Date();
-        return filteredConferences.filter(c => {
-          const eventUpcoming = c._start ? c._start >= now : true;
-          const deadlineOpen = (!c._deadline && eventUpcoming) || (c._deadline && c._deadline >= now);
-          return deadlineOpen;
-        }).length;
+        return filteredConferences.filter(c => getSubmissionStatus(c, now) === 'open').length;
       }, [filteredConferences]);
 
       const timelineItems = useMemo(() =>
@@ -550,8 +566,9 @@ useEffect(() => {
                 {filteredConferences.map((conf, idx) => {
                   const st = getStatus(conf);
                   const soonStart = conf._start && dayDiff(conf._start, new Date()) >= 0 && dayDiff(conf._start, new Date()) <= 7;
-                  const soonDeadline = conf._deadline && dayDiff(conf._deadline, new Date()) >= 0 && dayDiff(conf._deadline, new Date()) <= 7;
-                  const regOpen = (!!conf._deadline && new Date() <= conf._deadline) || (!conf._deadline && conf._start && conf._start >= new Date());
+                  const submissionStatus = getSubmissionStatus(conf);
+                  const regOpen = submissionStatus === 'open';
+                  const soonDeadline = regOpen && conf._deadline && dayDiff(conf._deadline, new Date()) >= 0 && dayDiff(conf._deadline, new Date()) <= 7;
                   const borderPulse = (soonStart || soonDeadline) ? 'border-amber-400 shadow-amber-200' : 'border-gray-100';
                   return (
                     <div key={idx}
@@ -564,11 +581,9 @@ useEffect(() => {
                             📅 {conf.year}
                           </span>
                           <div className="flex items-center gap-2 flex-wrap justify-end">
-                            {regOpen && (
-                              <span className="bg-gradient-to-r from-emerald-400 to-teal-400 text-white px-4 py-2 rounded-full text-sm font-black shadow-lg animate-pulse">
-                                ✅ التسجيل مفتوح
-                              </span>
-                            )}
+                            <span className={`px-4 py-2 rounded-full text-sm font-black shadow-lg ${regOpen ? 'bg-gradient-to-r from-emerald-400 to-teal-400 text-white animate-pulse' : submissionStatus === 'closed' ? 'bg-gray-100 text-gray-700' : 'bg-amber-100 text-amber-800'}`}>
+                              {submissionLabels[submissionStatus]}
+                            </span>
                             <span className={`px-4 py-2 rounded-full text-sm font-black shadow-lg ${st.className}`}>
                               {st.label}
                             </span>
